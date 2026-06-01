@@ -1,10 +1,11 @@
 import Fastify from "fastify";
-import { registerHealthRoutes, createLogger, ensureCollections } from "@xai/utils";
+import { registerHealthRoutes, createLogger, ensureCollections, runStartupChecks } from "@xai/utils";
 import { startClassifierWorker } from "./worker";
 
 const log = createLogger("classifier-service");
 
 async function bootstrap() {
+  await runStartupChecks();
   await ensureCollections();
 
   const app = Fastify({ logger: false });

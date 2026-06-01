@@ -29,7 +29,7 @@ export function getQdrantClient(): QdrantClient {
 
 export async function ensureCollections(): Promise<void> {
   const qdrant = getQdrantClient();
-  const vectorSize = 1536; // text-embedding-3-small
+  const vectorSize = 768; // nomic-embed-text
 
   for (const name of Object.values(QDRANT_COLLECTIONS)) {
     try {

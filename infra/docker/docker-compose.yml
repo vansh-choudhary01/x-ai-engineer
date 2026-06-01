@@ -49,6 +49,10 @@ services:
       timeout: 5s
       retries: 5
 
+  # Ollama runs on the host (needs GPU/CPU access) — services reach it via host.docker.internal
+  # Start manually: ollama serve
+  # Pull models: ollama pull qwen3:latest && ollama pull nomic-embed-text
+
   collector-service:
     build:
       context: ../../
@@ -143,7 +147,36 @@ services:
       - "3007:3007"
     restart: unless-stopped
 
+  playwright-service:
+    build:
+      context: ../../
+      dockerfile: apps/playwright-service/Dockerfile
+    container_name: xai_playwright
+    env_file: ../../.env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports:
+      - "3008:3008"
+    volumes:
+      - playwright_profile:/app/playwright-profile
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ../../
+      dockerfile: apps/dashboard/Dockerfile
+    container_name: xai_dashboard
+    env_file: ../../.env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports:
+      - "3009:3009"
+    restart: unless-stopped
+
 volumes:
   postgres_data:
   redis_data:
   qdrant_data:
+  playwright_profile:

@@ -1,72 +1,33 @@
-import axios from "axios";
 import type { RawContent } from "@xai/types";
 import { createLogger } from "@xai/utils";
 
 const log = createLogger("collector:twitter");
 
-interface XTweet {
-  id: string;
-  text: string;
-  author_id: string;
-  created_at: string;
-  public_metrics?: {
-    like_count: number;
-    reply_count: number;
-    retweet_count: number;
-    impression_count: number;
-  };
-}
-
-interface XUser {
-  id: string;
-  username: string;
-}
-
-const AI_SEARCH_QUERIES = [
-  "LLM inference optimization lang:en -is:retweet min_faves:50",
-  "AI agents MCP protocol lang:en -is:retweet min_faves:30",
-  "transformer architecture GPU lang:en -is:retweet min_faves:50",
-  "open source LLM release lang:en -is:retweet min_faves:100",
-];
+// X collection is now handled entirely by playwright-service via Playwright.
+// This module delegates to the playwright-service HTTP endpoint so the
+// collector-service worker can still trigger X collection through the
+// same source-dispatch pattern without any Twitter API credentials.
 
 export async function fetchXTimeline(): Promise<RawContent[]> {
-  const results: RawContent[] = [];
+  const playwrightUrl = `http://localhost:${process.env.PLAYWRIGHT_PORT ?? 3008}`;
 
-  for (const query of AI_SEARCH_QUERIES) {
-    try {
-      const { data } = await axios.get(
-        "https://api.twitter.com/2/tweets/search/recent",
-        {
-          params: {
-            query,
-            max_results: 10,
-            "tweet.fields": "created_at,author_id,public_metrics",
-            expansions: "author_id",
-            "user.fields": "username",
-          },
-          headers: { Authorization: `Bearer ${process.env.X_BEARER_TOKEN}` },
-        }
-      );
+  try {
+    const res = await fetch(`${playwrightUrl}/playwright/collect`, {
+      method: "POST",
+      signal: AbortSignal.timeout(120_000), // 2 min — browser is slow
+    });
 
-      const tweets: XTweet[] = data.data ?? [];
-      const users: XUser[] = data.includes?.users ?? [];
-      const userMap = new Map(users.map((u) => [u.id, u.username]));
-
-      for (const tweet of tweets) {
-        results.push({
-          source: "twitter" as const,
-          externalId: `tweet_${tweet.id}`,
-          author: userMap.get(tweet.author_id) ?? tweet.author_id,
-          content: tweet.text,
-          url: `https://twitter.com/i/web/status/${tweet.id}`,
-          timestamp: tweet.created_at,
-          metadata: tweet.public_metrics,
-        });
-      }
-    } catch (err) {
-      log.warn({ query, err }, "Failed to fetch X timeline");
+    if (!res.ok) {
+      log.warn({ status: res.status }, "Playwright collect endpoint returned error");
+      return [];
     }
-  }
 
-  return results;
+    // playwright-service stores directly — return empty so collector doesn't double-store
+    const data = (await res.json()) as { collected: number; stored: number };
+    log.info(data, "Playwright X collection triggered");
+    return [];
+  } catch (err) {
+    log.warn({ err }, "Playwright service unreachable, skipping X collection");
+    return [];
+  }
 }

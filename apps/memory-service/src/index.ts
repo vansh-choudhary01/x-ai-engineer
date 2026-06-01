@@ -1,11 +1,12 @@
 import Fastify from "fastify";
-import { registerHealthRoutes, createLogger } from "@xai/utils";
+import { registerHealthRoutes, createLogger, runStartupChecks } from "@xai/utils";
 import { registerMemoryRoutes } from "./routes/search";
 import { startMemoryWorker } from "./worker";
 
 const log = createLogger("memory-service");
 
 async function bootstrap() {
+  await runStartupChecks();
   const app = Fastify({ logger: false });
   registerHealthRoutes(app);
   await registerMemoryRoutes(app);

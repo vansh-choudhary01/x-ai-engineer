@@ -1,5 +1,5 @@
 import Fastify from "fastify";
-import { registerHealthRoutes, createLogger, enqueue, QUEUE_NAMES } from "@xai/utils";
+import { registerHealthRoutes, createLogger, enqueue, QUEUE_NAMES, runStartupChecks } from "@xai/utils";
 import { startThreadWorker } from "./worker";
 import { z } from "zod";
 
@@ -13,6 +13,8 @@ const ThreadRequestSchema = z.object({
 });
 
 async function bootstrap() {
+  await runStartupChecks();
+
   const app = Fastify({ logger: false });
   registerHealthRoutes(app);
 

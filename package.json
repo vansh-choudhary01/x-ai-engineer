@@ -11,10 +11,16 @@
     "dev": "turbo run dev",
     "test": "turbo run test",
     "lint": "turbo run lint",
-    "db:generate": "cd apps/collector-service && npx prisma generate",
-    "db:migrate": "cd apps/collector-service && npx prisma migrate deploy",
+    "db:generate": "cd packages/shared && npx prisma generate",
+    "db:migrate": "cd packages/shared && npx prisma migrate deploy",
+    "db:push": "cd packages/shared && npx prisma db push",
     "docker:up": "docker-compose -f infra/docker/docker-compose.yml up -d",
-    "docker:down": "docker-compose -f infra/docker/docker-compose.yml down"
+    "docker:down": "docker-compose -f infra/docker/docker-compose.yml down",
+    "docker:infra": "docker-compose -f infra/docker/docker-compose.yml up -d postgres redis qdrant",
+    "ollama:setup": "ollama pull qwen3:latest && ollama pull nomic-embed-text",
+    "ollama:setup:14b": "ollama pull qwen3:14b && ollama pull nomic-embed-text",
+    "ollama:setup:llama": "ollama pull llama3.3 && ollama pull nomic-embed-text",
+    "setup": "cp .env.development .env && npm run docker:infra && npm run db:push && npm run ollama:setup"
   },
   "devDependencies": {
     "turbo": "^2.0.0",

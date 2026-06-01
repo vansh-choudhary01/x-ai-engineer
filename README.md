@@ -1,143 +1,149 @@
-# X AI Engineer
+# X AI Engineer — Local-First Edition
 
-A production-grade autonomous AI engineer persona system for X (Twitter). Continuously learns from AI research, GitHub, Hacker News, Reddit, and arXiv — generates insightful replies and threads with human approval before posting.
-
-## Architecture
+A production-grade autonomous AI engineer persona for X (Twitter).  
+Runs **100% locally** — no OpenAI, no Twitter API, no cloud dependencies.
 
 ```
-collector → classifier → knowledge → memory
+Ollama (qwen3 + nomic-embed-text)
+  ↓ generation + embeddings
+Collector → Classifier → Knowledge → Memory
                                         ↓
-                              comment/thread agents
+                              Comment / Thread agents (LangGraph)
                                         ↓
-                               safety filter
+                               Safety filter
                                         ↓
-                             approval queue (human review)
+                          Approval queue (human review)
                                         ↓
-                               publisher → metrics → learning loop
+                    Publisher → Playwright-service → x.com
+                                        ↓
+                          Metrics → Learning loop
 ```
 
-## Services
+## Requirements
 
-| Service | Port | Purpose |
-|---|---|---|
-| collector-service | 3001 | Fetches content from all sources every 30min |
-| classifier-service | 3002 | Scores relevance, stores embeddings in Qdrant |
-| knowledge-service | 3003 | Extracts summaries/insights via LangGraph |
-| memory-service | 3004 | Semantic search over memories and knowledge |
-| comment-service | 3005 | Generates replies via LangGraph agent |
-| thread-service | 3006 | Generates 8-15 tweet threads via LangGraph |
-| publisher-service | 3007 | Approval queue, posting, metrics, learning loop |
+- Node.js 20+
+- Docker + Docker Compose
+- [Ollama](https://ollama.com) installed and running
+- 32 GB RAM recommended (16 GB works with `qwen3:latest`)
 
 ## Quick Start
-
-### 1. Clone and configure
 
 ```bash
 git clone https://github.com/vansh-choudhary01/x-ai-engineer.git
 cd x-ai-engineer
-cp .env.example .env
-# Fill in your API keys in .env
-```
 
-### 2. Start infrastructure
+# 1. One-command setup (copies .env, starts infra, migrates DB, pulls models)
+npm run setup
 
-```bash
-npm run docker:up
-```
-
-### 3. Run database migrations
-
-```bash
-cd packages/shared
-npx prisma migrate dev --name init
-npx prisma generate
-```
-
-### 4. Install dependencies and build
-
-```bash
+# 2. Install dependencies
 npm install
-npm run build
+
+# 3. Start all services
+npm run dev
 ```
 
-### 5. Start all services (dev)
+Open the dashboard: http://localhost:3009
+
+## Manual Setup
 
 ```bash
+# Copy local env
+cp .env.development .env
+
+# Start infrastructure only (postgres, redis, qdrant)
+npm run docker:infra
+
+# Push database schema
+npm run db:push
+
+# Pull Ollama models
+ollama pull qwen3:latest        # ~2.3GB — generation
+ollama pull nomic-embed-text    # ~274MB — embeddings
+
+# Start services
 npm run dev
+```
+
+## Model Selection
+
+Edit `OLLAMA_CHAT_MODEL` in `.env`:
+
+| RAM   | Model          | Quality  |
+|-------|----------------|----------|
+| 8 GB  | `qwen3:latest` | Good     |
+| 16 GB | `qwen3:14b`    | Better   |
+| 32 GB | `llama3.3`     | Best     |
+
+Pull alternatives:
+```bash
+npm run ollama:setup:14b   # qwen3:14b
+npm run ollama:setup:llama # llama3.3
+```
+
+## Services
+
+| Service            | Port | Purpose                                      |
+|--------------------|------|----------------------------------------------|
+| collector-service  | 3001 | GitHub, HN, Reddit, arXiv every 30 min       |
+| classifier-service | 3002 | Ollama relevance scoring + Qdrant embeddings |
+| knowledge-service  | 3003 | LangGraph extraction pipeline                |
+| memory-service     | 3004 | Semantic search (nomic-embed-text + Qdrant)  |
+| comment-service    | 3005 | LangGraph reply agent                        |
+| thread-service     | 3006 | LangGraph thread agent                       |
+| publisher-service  | 3007 | Approval queue + learning loop               |
+| playwright-service | 3008 | X.com browser automation (collect + post)    |
+| dashboard          | 3009 | Local review UI                              |
+
+## X Authentication (First Run)
+
+The playwright-service uses a persistent browser profile. On first run you must log in manually:
+
+```bash
+# Set headless=false temporarily
+PLAYWRIGHT_HEADLESS=false npm run dev --filter=@xai/playwright-service
+
+# A browser window opens — log in to x.com normally
+# Session is saved to ./playwright-profile and survives restarts
 ```
 
 ## Approval Workflow
 
-All generated content requires human approval before posting. Use the publisher API:
+All generated content requires human approval. Use the dashboard at http://localhost:3009 or the API:
 
 ```bash
-# List pending items
+# List pending
 GET http://localhost:3007/approval/pending
 
-# Approve a single item
+# Approve
 PATCH http://localhost:3007/approval/:id
 { "status": "APPROVED" }
 
-# Reject with note
+# Reject
 PATCH http://localhost:3007/approval/:id
 { "status": "REJECTED", "reviewNote": "Too generic" }
-
-# Bulk approve
-POST http://localhost:3007/approval/bulk-approve
-{ "ids": ["id1", "id2"] }
 ```
 
-## Manually trigger content generation
+## Human-Like Behavior
 
-```bash
-# Trigger collection from all sources
-POST http://localhost:3001/collect/all
+Every Playwright action uses randomized delays:
+- Reading: 2–10 seconds
+- Replying: 5–30 seconds  
+- Posting: 30–180 seconds
+- Keystrokes: 50–150ms per character
 
-# Generate a reply to a tweet
-POST http://localhost:3005/reply
-{
-  "tweetId": "123456",
-  "tweetContent": "Flash Attention is overrated",
-  "tweetAuthor": "someuser",
-  "tweetUrl": "https://twitter.com/i/web/status/123456"
-}
+## Architecture Notes
 
-# Generate a thread from a paper/repo
-POST http://localhost:3006/thread
-{
-  "sourceUrl": "https://arxiv.org/abs/2405.00000",
-  "sourceType": "paper",
-  "title": "Flash Attention 3",
-  "summary": "New attention algorithm with 3x speedup..."
-}
-```
+- `packages/utils/ollama.ts` — drop-in replacement for `openai.ts`. Exports identical `embed()`, `chat()`, `chatText()` signatures.
+- `apps/playwright-service` — replaces all Twitter API calls. Maintains persistent Chromium session.
+- `apps/publisher-service/src/playwright-client.ts` — thin HTTP client that delegates posting to playwright-service.
+- Qdrant vector size changed from 1536 (OpenAI) → 768 (nomic-embed-text). Re-run `db:push` and recreate collections on migration.
+- Style learning: every approved post is stored as a `StyleExample` with weight 1.2, feeding future generation.
 
-## Environment Variables
+## Zero External Dependencies
 
-See `.env.example` for all required variables. Key ones:
-
-- `OPENAI_API_KEY` — GPT-4o for generation, text-embedding-3-small for embeddings
-- `X_BEARER_TOKEN` — For reading tweets
-- `X_API_KEY/SECRET/ACCESS_TOKEN/SECRET` — For posting
-- `GITHUB_TOKEN` — For GitHub trending
-- `HUMAN_APPROVAL_MODE=true` — Never auto-posts (recommended)
-
-## Tech Stack
-
-- **Runtime**: Node.js 20, TypeScript
-- **Framework**: Fastify
-- **Agent Framework**: LangGraph
-- **Database**: PostgreSQL + Prisma
-- **Vector DB**: Qdrant
-- **Queue**: Redis + BullMQ
-- **AI**: OpenAI GPT-4o + text-embedding-3-small
-- **Containers**: Docker + Docker Compose
-- **Monorepo**: Turborepo
-
-## Safety
-
-- All content passes a toxicity/safety LLM filter before entering the approval queue
-- Human approval required before any post goes live (`HUMAN_APPROVAL_MODE=true`)
-- Rate limiting: 10 replies/hour, 3 threads/day, 10 posts/day
-- Duplicate detection via Jaccard similarity
-- No political content, no personal attacks, no spam patterns
+The system runs completely offline except for:
+- x.com (Playwright browser)
+- github.com (trending repos — optional)
+- news.ycombinator.com (HN — optional)
+- reddit.com (optional)
+- arxiv.org (optional)

@@ -1,5 +1,5 @@
 import Fastify from "fastify";
-import { registerHealthRoutes, createLogger } from "@xai/utils";
+import { registerHealthRoutes, createLogger, runStartupChecks } from "@xai/utils";
 import { registerApprovalRoutes } from "./routes/approval";
 import { registerMetricsRoutes } from "./routes/metrics";
 import { startPublisherWorker } from "./worker";
@@ -8,6 +8,8 @@ import { runLearningLoop } from "./learning/loop";
 const log = createLogger("publisher-service");
 
 async function bootstrap() {
+  await runStartupChecks({ skipOllama: true });
+
   const app = Fastify({ logger: false });
   registerHealthRoutes(app);
   await registerApprovalRoutes(app);
@@ -15,7 +17,6 @@ async function bootstrap() {
 
   const { publishWorker, metricsWorker } = startPublisherWorker();
 
-  // Run learning loop every 24 hours
   const scheduleLearning = async () => {
     try {
       await runLearningLoop();

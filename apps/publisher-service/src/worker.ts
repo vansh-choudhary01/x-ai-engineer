@@ -1,6 +1,6 @@
 import { createWorker, enqueue, QUEUE_NAMES, createLogger } from "@xai/utils";
 import { prisma } from "@xai/shared";
-import { postTweet, replyToTweet, getTweetMetrics } from "./twitter-client";
+import { postTweet, replyToTweet, getTweetMetrics } from "./playwright-client";
 import { checkRateLimit } from "./rate-limiter";
 
 const log = createLogger("publisher:worker");
@@ -44,7 +44,7 @@ export function startPublisherWorker() {
 
       if (contentType === "reply") {
         const reply = content as { reply: string; tweetId: string };
-        tweetId = await replyToTweet(reply.reply, reply.tweetId);
+        tweetId = await replyToTweet(reply.reply, (reply as { reply: string; tweetUrl?: string; tweetId?: string }).tweetUrl ?? `https://x.com/i/web/status/${reply.tweetId}`);
         publishedContent = reply.reply;
       } else if (contentType === "thread") {
         const thread = content as { tweets: Array<{ position: number; content: string }> };
@@ -84,7 +84,7 @@ export function startPublisherWorker() {
       await enqueue(
         QUEUE_NAMES.METRICS,
         "collect-metrics",
-        { publishedPostId: published.id, tweetId },
+        { publishedPostId: published.id, tweetUrl: `https://x.com/i/web/status/${tweetId}` },
         { delay: 24 * 60 * 60 * 1000 }
       );
 
@@ -106,7 +106,8 @@ export function startPublisherWorker() {
       const { publishedPostId, tweetId } = job.data;
 
       try {
-        const metrics = await getTweetMetrics(tweetId);
+        const { tweetUrl } = job.data as { publishedPostId: string; tweetUrl: string };
+      const metrics = await getTweetMetrics(tweetUrl);
 
         await prisma.publishedPost.update({
           where: { id: publishedPostId },

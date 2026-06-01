@@ -1,10 +1,11 @@
 import Fastify from "fastify";
-import { registerHealthRoutes, createLogger } from "@xai/utils";
+import { registerHealthRoutes, createLogger, runStartupChecks } from "@xai/utils";
 import { startKnowledgeWorker } from "./worker";
 
 const log = createLogger("knowledge-service");
 
 async function bootstrap() {
+  await runStartupChecks();
   const app = Fastify({ logger: false });
   registerHealthRoutes(app);
 
