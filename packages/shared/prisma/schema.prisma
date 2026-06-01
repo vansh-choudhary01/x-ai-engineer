@@ -1,0 +1,147 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model RawContent {
+  id           String   @id @default(uuid())
+  source       String
+  externalId   String   @unique
+  author       String
+  content      String
+  url          String
+  timestamp    DateTime
+  metadata     Json?
+  processed    Boolean  @default(false)
+  createdAt    DateTime @default(now())
+
+  classified   ClassifiedContent?
+
+  @@index([source, processed])
+  @@index([timestamp])
+}
+
+model ClassifiedContent {
+  id             String   @id @default(uuid())
+  rawContentId   String   @unique
+  relevanceScore Float
+  topics         String[]
+  embeddingId    String?
+  createdAt      DateTime @default(now())
+
+  rawContent     RawContent     @relation(fields: [rawContentId], references: [id])
+  knowledge      KnowledgeItem?
+
+  @@index([relevanceScore])
+}
+
+model KnowledgeItem {
+  id                  String   @id @default(uuid())
+  classifiedContentId String   @unique
+  sourceUrl           String
+  summary             String
+  keyInsights         String[]
+  topics              String[]
+  embeddingId         String?
+  createdAt           DateTime @default(now())
+
+  classifiedContent   ClassifiedContent @relation(fields: [classifiedContentId], references: [id])
+
+  @@index([topics])
+  @@index([createdAt])
+}
+
+model Memory {
+  id          String   @id @default(uuid())
+  type        String
+  content     String
+  topics      String[]
+  embeddingId String?
+  createdAt   DateTime @default(now())
+
+  @@index([type])
+}
+
+model StyleExample {
+  id        String   @id @default(uuid())
+  mode      String
+  content   String
+  weight    Float    @default(1.0)
+  createdAt DateTime @default(now())
+
+  @@index([mode])
+}
+
+model ApprovalQueue {
+  id          String    @id @default(uuid())
+  contentType String
+  content     Json
+  status      String    @default("PENDING")
+  safetyScore Float?
+  safetyFlags String[]
+  reviewNote  String?
+  createdAt   DateTime  @default(now())
+  reviewedAt  DateTime?
+
+  publishedPost PublishedPost?
+
+  @@index([status])
+  @@index([createdAt])
+}
+
+model PublishedPost {
+  id              String    @id @default(uuid())
+  approvalQueueId String    @unique
+  tweetId         String    @unique
+  contentType     String
+  content         String
+  impressions     Int       @default(0)
+  likes           Int       @default(0)
+  replies         Int       @default(0)
+  bookmarks       Int       @default(0)
+  postedAt        DateTime  @default(now())
+  lastMetricsAt   DateTime?
+
+  approvalQueue   ApprovalQueue @relation(fields: [approvalQueueId], references: [id])
+  metrics         PostMetrics[]
+
+  @@index([postedAt])
+}
+
+model PostMetrics {
+  id              String   @id @default(uuid())
+  publishedPostId String
+  impressions     Int
+  likes           Int
+  replies         Int
+  bookmarks       Int
+  recordedAt      DateTime @default(now())
+
+  publishedPost   PublishedPost @relation(fields: [publishedPostId], references: [id])
+
+  @@index([publishedPostId, recordedAt])
+}
+
+model ContentSource {
+  id          String    @id @default(uuid())
+  name        String    @unique
+  type        String
+  config      Json
+  enabled     Boolean   @default(true)
+  lastFetchAt DateTime?
+  createdAt   DateTime  @default(now())
+}
+
+model RateLimit {
+  id        String   @id @default(uuid())
+  action    String
+  count     Int      @default(0)
+  windowEnd DateTime
+  createdAt DateTime @default(now())
+
+  @@index([action, windowEnd])
+}

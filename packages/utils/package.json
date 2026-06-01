@@ -1,0 +1,21 @@
+{
+  "name": "@xai/utils",
+  "version": "1.0.0",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "scripts": {
+    "build": "tsc",
+    "dev": "tsc --watch"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0"
+  },
+  "dependencies": {
+    "pino": "^9.0.0",
+    "ioredis": "^5.3.0",
+    "bullmq": "^5.7.0",
+    "@qdrant/js-client-rest": "^1.9.0",
+    "openai": "^4.47.0",
+    "@xai/types": "*"
+  }
+}

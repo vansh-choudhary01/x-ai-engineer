@@ -1,0 +1,149 @@
+version: "3.9"
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: xai_postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-xai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-xai_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-xai_engineer}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/init.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-xai}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: xai_redis
+    command: redis-server --requirepass ${REDIS_PASSWORD:-redis_secret} --appendonly yes
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "-a", "${REDIS_PASSWORD:-redis_secret}", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  qdrant:
+    image: qdrant/qdrant:v1.9.0
+    container_name: xai_qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    environment:
+      QDRANT__SERVICE__API_KEY: ${QDRANT_API_KEY:-qdrant_secret}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:6333/healthz || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  collector-service:
+    build:
+      context: ../../
+      dockerfile: apps/collector-service/Dockerfile
+    container_name: xai_collector
+    env_file: ../../.env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      qdrant: { condition: service_healthy }
+    ports:
+      - "3001:3001"
+    restart: unless-stopped
+
+  classifier-service:
+    build:
+      context: ../../
+      dockerfile: apps/classifier-service/Dockerfile
+    container_name: xai_classifier
+    env_file: ../../.env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      qdrant: { condition: service_healthy }
+    ports:
+      - "3002:3002"
+    restart: unless-stopped
+
+  knowledge-service:
+    build:
+      context: ../../
+      dockerfile: apps/knowledge-service/Dockerfile
+    container_name: xai_knowledge
+    env_file: ../../.env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      qdrant: { condition: service_healthy }
+    ports:
+      - "3003:3003"
+    restart: unless-stopped
+
+  memory-service:
+    build:
+      context: ../../
+      dockerfile: apps/memory-service/Dockerfile
+    container_name: xai_memory
+    env_file: ../../.env
+    depends_on:
+      postgres: { condition: service_healthy }
+      qdrant: { condition: service_healthy }
+    ports:
+      - "3004:3004"
+    restart: unless-stopped
+
+  comment-service:
+    build:
+      context: ../../
+      dockerfile: apps/comment-service/Dockerfile
+    container_name: xai_comment
+    env_file: ../../.env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports:
+      - "3005:3005"
+    restart: unless-stopped
+
+  thread-service:
+    build:
+      context: ../../
+      dockerfile: apps/thread-service/Dockerfile
+    container_name: xai_thread
+    env_file: ../../.env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports:
+      - "3006:3006"
+    restart: unless-stopped
+
+  publisher-service:
+    build:
+      context: ../../
+      dockerfile: apps/publisher-service/Dockerfile
+    container_name: xai_publisher
+    env_file: ../../.env
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    ports:
+      - "3007:3007"
+    restart: unless-stopped
+
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_data:
